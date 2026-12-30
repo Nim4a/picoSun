@@ -1,0 +1,49 @@
+name: Persian Telegram release announcement
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Announce release to Nim's New Folder
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.RELEASE_TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHANNEL: ${{ vars.RELEASE_TELEGRAM_CHANNEL }}
+          REPO: ${{ github.repository }}
+          RELEASE_NAME: ${{ github.event.release.name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_BODY: ${{ github.event.release.body }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+        run: |
+          python3 - <<'PY'
+          OVERVIEW = "نمایشگر عکس تمام‌صفحه‌ی ویندوز به سبک Picasa با PySide6؛ بدون گالری و دیتابیس، عکس رو همون لحظه باز می‌کنه، زوم به سمت نشانگر ماوسه و کادر شفاف با سایه‌ی نرم داره."
+          PHOTO = "https://raw.githubusercontent.com/Nim4a/picoSun/main/docs/screenshots/viewer-fullscreen.png"
+          import html, json, os, urllib.request
+          token=os.environ['TELEGRAM_BOT_TOKEN']
+          channel=os.environ['TELEGRAM_CHANNEL']
+          repo=os.environ['REPO']
+          short=repo.split('/',1)[1]
+          name=os.environ.get('RELEASE_NAME') or os.environ['RELEASE_TAG']
+          release_url=os.environ['RELEASE_URL']
+          body=(os.environ.get('RELEASE_BODY') or '').strip()
+          if len(body)>500: body=body[:497].rsplit(' ',1)[0]+'…'
+          overview=OVERVIEW
+          photo=PHOTO
+          esc=lambda s: html.escape(s,quote=False)
+          caption=(f"<b>{esc(short)} · {esc(name)}</b>\n\n<blockquote>{esc(overview)}</blockquote>\n\n"+
+                   f"توی این نسخه:\n{esc(body or 'جزئیات این انتشار را در صفحهٔ ریلیز ببین.')}\n\n"+
+                   f"🔗 ریلیز: {esc(release_url)}\n📦 مخزن: https://github.com/{esc(repo)}")
+          if photo:
+              method='sendPhoto'
+              payload={'chat_id':channel,'photo':photo,'caption':caption,'parse_mode':'HTML'}
+          else:
+              method='sendMessage'
+              payload={'chat_id':channel,'text':caption,'parse_mode':'HTML'}
+          req=urllib.request.Request(f'https://api.telegram.org/bot{token}/{method}',data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),headers={'Content-Type':'application/json'})
+          with urllib.request.urlopen(req,timeout=60) as response: result=json.load(response)
+          if not result.get('ok'): raise SystemExit('Telegram API rejected release post')
+          print(f"Telegram post sent: {repo} {name}, message_id={result['result']['message_id']}")
+          PY
