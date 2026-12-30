@@ -2,6 +2,12 @@ name: Persian Telegram release announcement
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      test_confirmation:
+        description: 'Type SEND_TEST to authorize one public test post'
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -17,31 +23,36 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
           RELEASE_BODY: ${{ github.event.release.body }}
           RELEASE_URL: ${{ github.event.release.html_url }}
+          EVENT_NAME: ${{ github.event_name }}
+          TEST_CONFIRMATION: ${{ inputs.test_confirmation }}
         run: |
           python3 - <<'PY'
-          OVERVIEW = "نمایشگر عکس تمام‌صفحه‌ی ویندوز به سبک Picasa با PySide6؛ بدون گالری و دیتابیس، عکس رو همون لحظه باز می‌کنه، زوم به سمت نشانگر ماوسه و کادر شفاف با سایه‌ی نرم داره."
-          PHOTO = "https://raw.githubusercontent.com/Nim4a/picoSun/main/docs/screenshots/viewer-fullscreen.png"
           import html, json, os, urllib.request
           token=os.environ['TELEGRAM_BOT_TOKEN']
           channel=os.environ['TELEGRAM_CHANNEL']
           repo=os.environ['REPO']
           short=repo.split('/',1)[1]
-          name=os.environ.get('RELEASE_NAME') or os.environ['RELEASE_TAG']
-          release_url=os.environ['RELEASE_URL']
-          body=(os.environ.get('RELEASE_BODY') or '').strip()
-          if len(body)>500: body=body[:497].rsplit(' ',1)[0]+'…'
-          overview=OVERVIEW
-          photo=PHOTO
+          OVERVIEW = "picoSun ویوور عکس تمام‌صفحهٔ ویندوز در روح Picasa ه؛ بارگذاری فوری، زوم لنگر مکان‌نما، ویرایش غیرمخرب و پشتیبانی RAW و HDR — بدون گالری و بدون دیتابیس."
+          PHOTO = "https://raw.githubusercontent.com/Nim4a/picoSun/main/docs/screenshots/viewer-fullscreen.png"
+          if os.environ.get('EVENT_NAME')=='workflow_dispatch':
+              if os.environ.get('TEST_CONFIRMATION')!='SEND_TEST':
+                  raise SystemExit('Manual test requires exact SEND_TEST confirmation')
+              name='آزمایش اتوماسیون GitHub Actions'
+              body='پیام آزمایشی برای بررسی اتصال GitHub Actions به کانال تلگرام؛ انتشار واقعی با ریلیزهای بعدی انجام می‌شود.'
+              release_url=f'https://github.com/{repo}/releases'
+          else:
+              name=os.environ.get('RELEASE_NAME') or os.environ.get('RELEASE_TAG') or short
+              body=(os.environ.get('RELEASE_BODY') or '').strip()
+              if len(body)>500: body=body[:497].rsplit(' ',1)[0]+'…'
+              release_url=os.environ['RELEASE_URL']
           esc=lambda s: html.escape(s,quote=False)
-          caption=(f"<b>{esc(short)} · {esc(name)}</b>\n\n<blockquote>{esc(overview)}</blockquote>\n\n"+
+          caption=(f"<b>{esc(short)} · {esc(name)}</b>\n\n<blockquote>{esc(OVERVIEW)}</blockquote>\n\n"+
                    f"توی این نسخه:\n{esc(body or 'جزئیات این انتشار را در صفحهٔ ریلیز ببین.')}\n\n"+
                    f"🔗 ریلیز: {esc(release_url)}\n📦 مخزن: https://github.com/{esc(repo)}")
-          if photo:
-              method='sendPhoto'
-              payload={'chat_id':channel,'photo':photo,'caption':caption,'parse_mode':'HTML'}
+          if PHOTO:
+              method='sendPhoto'; payload={'chat_id':channel,'photo':PHOTO,'caption':caption,'parse_mode':'HTML'}
           else:
-              method='sendMessage'
-              payload={'chat_id':channel,'text':caption,'parse_mode':'HTML'}
+              method='sendMessage'; payload={'chat_id':channel,'text':caption,'parse_mode':'HTML'}
           req=urllib.request.Request(f'https://api.telegram.org/bot{token}/{method}',data=json.dumps(payload,ensure_ascii=False).encode('utf-8'),headers={'Content-Type':'application/json'})
           with urllib.request.urlopen(req,timeout=60) as response: result=json.load(response)
           if not result.get('ok'): raise SystemExit('Telegram API rejected release post')
